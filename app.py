@@ -1,5 +1,8 @@
 """Streamlit frontend for Telecom Order Lifecycle App."""
 
+import sys
+sys.path.insert(0, r'E:\project-workspace\tol-backend')
+
 import streamlit as st
 import requests
 
@@ -9,7 +12,7 @@ from core.config import settings
 st.set_page_config(
     page_title="Telecom Order Lifecycle",
     page_icon="📱",
-    layout="centered",
+    layout="wide",
 )
 
 # Backend API base URL from config
@@ -42,14 +45,17 @@ def clear_auth():
     st.session_state.token = None
 
 
-def api_request(method: str, endpoint: str, json_data: dict = None, token: str = None):
+def api_request(method: str, endpoint: str, json_data: dict = None, token: str = None, customer_id: int = None):
     """Make API request"""
     url = f"{API_BASE}{endpoint}"
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
+    params = {}
+    if customer_id:
+        params["customer_id"] = customer_id
     
-    response = requests.request(method, url, headers=headers, json=json_data)
+    response = requests.request(method, url, headers=headers, json=json_data, params=params)
     return response
 
 
@@ -82,7 +88,7 @@ def show_login_page():
         
         # Submit button
         st.markdown("")
-        login_btn = st.form_submit_button("Login", use_container_width=True)
+        login_btn = st.form_submit_button("Login", use_container_width=True, key="login_btn")
     
     if login_btn:
         if not st.session_state.login_user or not st.session_state.login_pass:
@@ -115,7 +121,7 @@ def show_login_page():
     st.caption("Don't have an account? Register below.")
     
     # Register button that switches to register page
-    if st.button("Register", type="secondary"):
+    if st.button("Register", type="secondary", key="register_btn"):
         st.session_state.current_page = "register"
         st.rerun()
 
@@ -165,8 +171,7 @@ def show_register_page():
         )
         
         # Submit button
-        st.markdown("")
-        reg_btn = st.form_submit_button("Create Account", use_container_width=True)
+        reg_btn = st.form_submit_button("Create Account", use_container_width=True, key="reg_form_submit")
     
     if reg_btn:
         # Validate passwords match
@@ -201,157 +206,52 @@ def show_register_page():
     st.caption("Already have an account? Login below.")
     
     # Login button that switches to login page
-    if st.button("Login", type="secondary"):
+    if st.button("Login", type="secondary", key="login_link_btn"):
         st.session_state.current_page = "login"
         st.rerun()
 
 
 def show_dashboard():
-    """Display dashboard after login"""
+    """Display dashboard reporting board with 2-button navigation"""
     st.sidebar.title(f"👋 Welcome, {st.session_state.user['username']}!")
     
-    if st.sidebar.button("Logout"):
+    if st.sidebar.button("Logout", key="sidebar_logout_btn"):
         clear_auth()
         st.session_state.current_page = "login"
         st.rerun()
     
     st.sidebar.markdown("---")
-    # Use safe default if current_page not in list
-    pages = ["Dashboard", "Order BT Fibre", "My Orders", "Order Details"]
-    safe_index = 0
-    if st.session_state.current_page in pages:
-        safe_index = pages.index(st.session_state.current_page)
-    
-    page = st.sidebar.radio(
-        "Navigation",
-        pages,
-        index=safe_index,
-    )
-    
-    # Only update if page changed
-    if page != st.session_state.current_page:
-        st.session_state.current_page = page
+    if st.sidebar.button("My Orders", use_container_width=True, key="my_orders_btn"):
+        st.session_state.current_page = "my_orders"
         st.rerun()
     
-    # Main content based on page
-    if page == "Dashboard":
-        st.header("📊 Dashboard")
-        st.markdown("""
-        Welcome to the Telecom Order Lifecycle Management System.
-        Use the sidebar to navigate through different features.
-        """)
-        
-        if st.session_state.token:
-            response = api_request("GET", "/api/v1/orders", token=st.session_state.token)
-            if response.status_code == 200:
-                orders = response.json()
-                st.info(f"You have {len(orders)} orders in the system")
-            else:
-                st.warning("Could not load orders")
-    
-    elif page == "Order BT Fibre":
-        show_bt_fibre_order_form()
-    
-    elif page == "My Orders":
-        st.header("📋 My Orders")
-        
-        if st.session_state.token:
-            response = api_request("GET", "/api/v1/orders", token=st.session_state.token)
-            if response.status_code == 200:
-                orders = response.json()
-                if orders:
-                    for order in orders:
-                        status_class = f"status-{order['status']}"
-                        st.markdown(f"""
-                        <div class="card">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <div>
-                                    <strong>Order #{order['id']}</strong>
-                                    <p style="margin: 0; color: var(--text-secondary); font-size: 0.85rem;">
-                                        {order['phone_number']} • {order['plan_type']}
-                                    </p>
-                                </div>
-                                <span class="status-badge {status_class}">{order['status'].title()}</span>
-                            </div>
-                        </div>
-                        """, unsafe_allow_html=True)
-                else:
-                    st.info("No orders found")
-            else:
-                st.warning("Could not load orders")
-    
-    elif page == "Order Details":
-        st.header("📄 Order Details")
-        
-        if st.session_state.token:
-            response = api_request("GET", "/api/v1/orders", token=st.session_state.token)
-            if response.status_code == 200:
-                orders = response.json()
-                if orders:
-                    order_ids = [o['id'] for o in orders]
-                    selected_id = st.selectbox(
-                        "Select Order",
-                        order_ids,
-                        format_func=lambda x: f"Order #{x}",
-                        label_visibility="collapsed"
-                    )
-                    
-                    selected_order = next((o for o in orders if o['id'] == selected_id), None)
-                    
-                    if selected_order:
-                        status_class = f"status-{selected_order['status']}"
-                        
-                        st.markdown(f"""
-                        <div class="card">
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-                                <h3 style="margin: 0; color: var(--text-primary);">Order #{selected_order['id']}</h3>
-                                <span class="status-badge {status_class}">{selected_order['status'].title()}</span>
-                            </div>
-                            
-                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 2rem; margin-bottom: 1.5rem;">
-                                <div>
-                                    <p style="margin: 0.5rem 0; color: var(--text-secondary); font-size: 0.85rem;">Phone</p>
-                                    <p style="margin: 0; font-weight: 500;">{selected_order['phone_number']}</p>
-                                </div>
-                                <div>
-                                    <p style="margin: 0.5rem 0; color: var(--text-secondary); font-size: 0.85rem;">Plan</p>
-                                    <p style="margin: 0; font-weight: 500;">{selected_order['plan_type']}</p>
-                                </div>
-                            </div>
-                            
-                            <div style="margin-bottom: 1.5rem;">
-                                <p style="margin: 0.5rem 0; color: var(--text-secondary); font-size: 0.85rem;">Accessories</p>
-                                <p style="margin: 0;">{', '.join(selected_order.get('accessories', [])) or 'None'}</p>
-                            </div>
-                            
-                            <div style="margin-bottom: 1.5rem;">
-                                <p style="margin: 0.5rem 0; color: var(--text-secondary); font-size: 0.85rem;">Status</p>
-                                <p style="margin: 0; font-weight: 500; color: var(--primary-color);">{selected_order['status'].title()}</p>
-                            </div>
-                            
-                            <div style="margin-bottom: 1.5rem;">
-                                <p style="margin: 0.5rem 0; color: var(--text-secondary); font-size: 0.85rem;">Created</p>
-                                <p style="margin: 0; font-weight: 500;">{selected_order['created_at']}</p>
-                            </div>
-                            
-                            <div style="margin-top: 1.5px; border-top: 1px solid #E2E8F0;">
-                                <p style="margin: 0; color: var(--text-secondary); font-size: 0.85rem;">Updated</p>
-                                <p style="margin: 0; font-weight: 500;">{selected_order['updated_at']}</p>
-                            </div>
-                        </div>
-                        """, unsafe_allow_html=True)
-                else:
-                    st.info("No orders available")
-            else:
-                st.warning("Could not load orders")
+    if st.sidebar.button("Place Order", use_container_width=True, key="place_order_btn"):
+        st.session_state.current_page = "place_order"
+        st.rerun()
+
+    st.title("📊 Order Management Dashboard")
+    st.markdown("---")
+    st.write("Place a new order or open **My Orders** to track an existing order.")
 
 
-def show_bt_fibre_order_form():
-    """Display BT Fibre order form"""
+def show_place_order_form():
+    """Display the place order form as part of dashboard"""
+    st.sidebar.title(f"👋 Welcome, {st.session_state.user['username']}!")
+    if st.sidebar.button("Logout", key="place_order_logout_btn"):
+        clear_auth()
+        st.session_state.current_page = "login"
+        st.rerun()
+    if st.sidebar.button("My Orders", key="place_order_my_orders_btn"):
+        st.session_state.current_page = "my_orders"
+        st.rerun()
+    if st.sidebar.button("Dashboard", key="place_order_dashboard_btn"):
+        st.session_state.current_page = "dashboard"
+        st.rerun()
+
     st.header("📦 OpenReach BT Fibre Order")
     st.markdown("---")
     
-    with st.form(key="bt_fibre_order_form"):
+    with st.form(key="place_order_form"):
         st.markdown("### Order OpenReach BT Fibre Connectivity")
         st.markdown("")
         
@@ -424,7 +324,7 @@ def show_bt_fibre_order_form():
         
         # Submit button
         st.markdown("")
-        submit_btn = st.form_submit_button("Place Order", type="primary", use_container_width=True)
+        submit_btn = st.form_submit_button("Place Order", type="primary", use_container_width=True, key="submit_order_btn")
     
     if submit_btn:
         # Validate required fields
@@ -455,7 +355,7 @@ def show_bt_fibre_order_form():
         
         with st.spinner("Placing order..."):
             response = api_request("POST", "/api/v1/orders", json_data={
-                "customer_id": st.session_state.user["id"],
+                "customer_id": st.session_state.user["id"],  # Use logged-in user's ID
                 "phone_number": customer_phone,
                 "plan_type": plan_type,
                 "accessories": [a for a in accessories],  # Convert to list
@@ -471,7 +371,7 @@ def show_bt_fibre_order_form():
                 f"Package: {fibre_package}\n"
                 f"Status: {order['status']}"
             )
-            st.session_state.current_page = "My Orders"
+            st.session_state.current_page = "my_orders"
             st.rerun()
         else:
             try:
@@ -479,6 +379,202 @@ def show_bt_fibre_order_form():
                 st.error(f"❌ {err.get('detail', 'Failed to place order')}")
             except:
                 st.error("❌ Failed to place order")
+
+
+def show_my_orders_page():
+    """Display the user's orders as cards with links to their tracking details."""
+    st.title("📋 Order Management Dashboard")
+    st.caption("Review your orders and trace their latest status.")
+    
+    st.sidebar.title(f"👋 Welcome, {st.session_state.user['username']}!")
+    
+    if st.sidebar.button("Logout", key="sidebar_logout_btn2"):
+        clear_auth()
+        st.session_state.current_page = "login"
+        st.rerun()
+    
+    if st.sidebar.button("Dashboard", key="dashboard_btn2", help="Go back to dashboard"):
+        st.session_state.current_page = "dashboard"
+        st.rerun()
+    
+    if st.session_state.token:
+        response = api_request("GET", "/api/v1/orders", token=st.session_state.token, customer_id=st.session_state.user["id"])
+        if response.status_code == 200:
+            orders = response.json()
+            
+            if orders:
+                st.markdown(f"**{len(orders)} order{'s' if len(orders) != 1 else ''}**")
+                
+                cards_per_row = 3
+                for start in range(0, len(orders), cards_per_row):
+                    card_columns = st.columns(cards_per_row)
+                    for column, order in zip(
+                        card_columns, orders[start:start + cards_per_row]
+                    ):
+                        with column:
+                            with st.container(border=True):
+                                st.markdown(f"**Order #{order['id']}**")
+                                st.caption(
+                                    f"{_format_status(order.get('status'))} · "
+                                    f"{_format_order_date(order.get('created_at'))}"
+                                )
+                                st.write(_format_plan_name(order.get("plan_type")))
+                                st.caption(
+                                    f"Phone: {order.get('phone_number', 'Not provided')}"
+                                )
+                                if st.button(
+                                    "Trace Order",
+                                    key=f"trace_order_{order['id']}",
+                                    use_container_width=True,
+                                ):
+                                    st.session_state.selected_order_id = order["id"]
+                                    st.session_state.current_page = "order_details"
+                                    st.rerun()
+            else:
+                st.info("No orders found. Use Place Order to create your first order.")
+                if st.button("Place an Order", key="place_first_order_btn"):
+                    st.session_state.current_page = "place_order"
+                    st.rerun()
+            
+            # Back button
+            if st.button("← Back to Dashboard", key="back_to_dashboard_btn"):
+                st.session_state.current_page = "dashboard"
+                st.rerun()
+        else:
+            st.warning("Could not load orders")
+            
+            if st.button("← Back to Dashboard", key="back_to_dashboard_btn3"):
+                st.session_state.current_page = "dashboard"
+                st.rerun()
+    else:
+        st.warning("Could not load orders")
+        
+        if st.button("← Back to Dashboard", key="back_to_dashboard_btn3"):
+            st.session_state.current_page = "dashboard"
+            st.rerun()
+
+
+def show_order_details():
+    """Fetch and display the selected order's tracking status and details."""
+    st.title("📦 Track Your Order")
+    
+    st.sidebar.title(f"👋 Welcome, {st.session_state.user['username']}!")
+    
+    if st.sidebar.button("Logout", key="sidebar_logout_btn3"):
+        clear_auth()
+        st.session_state.current_page = "login"
+        st.rerun()
+    
+    if st.sidebar.button("Dashboard", key="dashboard_btn3", help="Go back to dashboard"):
+        st.session_state.current_page = "dashboard"
+        st.rerun()
+    
+    selected_id = st.session_state.get("selected_order_id")
+    
+    if st.session_state.token and selected_id:
+        response = api_request(
+            "GET",
+            f"/api/v1/orders/{selected_id}",
+            token=st.session_state.token,
+        )
+        if response.status_code == 200:
+            order = response.json()
+            status = str(order.get("status", "")).lower()
+            st.subheader(f"Order #{order.get('id', selected_id)}")
+            st.write(f"Current status: **{_format_status(status)}**")
+
+            if status == "cancelled":
+                st.error("This order was cancelled.")
+            else:
+                status_steps = [
+                    ("placed", "Order placed"),
+                    ("confirmed", "Confirmed"),
+                    ("processing", "Processing"),
+                    ("shipping", "Shipped"),
+                    ("delivered", "Delivered"),
+                ]
+                current_step = next(
+                    (index for index, (step, _) in enumerate(status_steps) if step == status),
+                    -1,
+                )
+                if current_step >= 0:
+                    st.progress(
+                        (current_step + 1) / len(status_steps),
+                        text=f"{status_steps[current_step][1]}",
+                    )
+                    timeline_cols = st.columns(len(status_steps))
+                    for index, label in enumerate(label for _, label in status_steps):
+                        with timeline_cols[index]:
+                            if index < current_step:
+                                st.success(f"✓ {label}")
+                            elif index == current_step:
+                                st.info(f"● {label}")
+                            else:
+                                st.caption(f"○ {label}")
+                else:
+                    st.warning(f"Order status: {_format_status(status)}")
+
+            accessories = order.get("accessories") or []
+            if isinstance(accessories, str):
+                accessories = [item for item in accessories.split(",") if item]
+
+            st.divider()
+            st.subheader("Order details")
+            with st.container(border=True):
+                detail_left, detail_right = st.columns(2)
+                with detail_left:
+                    st.write("**Plan**")
+                    st.write(_format_plan_name(order.get("plan_type")))
+                    st.write("**Phone number**")
+                    st.write(order.get("phone_number") or "Not provided")
+                    st.write("**Contract term**")
+                    st.write(order.get("contract_term") or "Not specified")
+                    st.write("**Placed**")
+                    st.write(_format_order_date(order.get("created_at")))
+                with detail_right:
+                    st.write("**Accessories**")
+                    st.write(", ".join(accessories) if accessories else "None")
+                    st.write("**Existing line**")
+                    st.write("Yes" if order.get("has_existing_line") else "No")
+                    st.write("**Last updated**")
+                    st.write(_format_order_date(order.get("updated_at")))
+                if order.get("description"):
+                    st.write("**Order notes**")
+                    st.write(order["description"])
+        elif response.status_code == 404:
+            st.error("That order could not be found.")
+        else:
+            st.error(f"Could not load order details (HTTP {response.status_code}).")
+    else:
+        st.info("Choose an order from My Orders to view its tracking details.")
+    
+    # Back button
+    if st.button("← Back to My Orders", key="back_to_my_orders_btn"):
+        st.session_state.current_page = "my_orders"
+        st.rerun()
+
+
+def _format_status(status):
+    """Format an API order status for display."""
+    return str(status or "unknown").replace("_", " ").title()
+
+
+def _format_plan_name(plan_type):
+    """Convert the stored plan code into a customer-friendly label."""
+    plan_names = {
+        "fttc": "Standard Fibre (FTTC)",
+        "fttp": "Superfast Fibre (FTTP)",
+        "ultrafast": "Ultrafast Fibre",
+        "gigabit": "Gigabit Fibre",
+    }
+    return plan_names.get(str(plan_type or "").lower(), _format_status(plan_type))
+
+
+def _format_order_date(value):
+    """Format API datetime values consistently without assuming their type."""
+    if not value:
+        return "Not available"
+    return str(value).replace("T", " ")
 
 
 def main():
@@ -492,7 +588,15 @@ def main():
         elif st.session_state.current_page == "register":
             show_register_page()
     else:
-        show_dashboard()
+        current_page = st.session_state.current_page
+        if current_page == "my_orders":
+            show_my_orders_page()
+        elif current_page == "order_details":
+            show_order_details()
+        elif current_page == "place_order":
+            show_place_order_form()
+        else:
+            show_dashboard()
 
 
 if __name__ == "__main__":
